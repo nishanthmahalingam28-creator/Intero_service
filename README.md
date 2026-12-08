@@ -351,12 +351,3 @@ For schema changes, add a new timestamped file under `supabase/migrations/` rath
 
 Add a license of your choice (for example MIT) as a `LICENSE` file and reference it here. Until a license is added, all rights are reserved by the author.
 
-## 👤 Author
-
-**Vivek** — [@vivekrab](https://github.com/vivekrab)
-
----
-
-<div align="center">
-<sub>Built with React, TypeScript, and Supabase.</sub>
-</div>
