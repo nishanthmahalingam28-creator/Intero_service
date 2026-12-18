@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { createPortal } from "react-dom";
+
 import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import {
   ClipboardList,
@@ -11,7 +11,7 @@ import {
   Download,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card, CardHeader } from "@/components/ui/Card";
+import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { StatusBadge, PriorityBadge } from "@/components/ui/Badge";
@@ -29,7 +29,7 @@ import {
 import {
   listCustomers,
   findCustomerByMobile,
-  getCustomer,
+  
   listProductsForCustomer,
 } from "@/services/customerService";
 import { listEngineersWithStats } from "@/services/engineerService";
@@ -113,6 +113,8 @@ export default function AdminTickets() {
   const [statusFilter, setStatusFilter] = useState<TicketStatus | "">(
     (params.get("status") as TicketStatus) || "",
   );
+  const [stateFilter, setStateFilter] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
   const [zoneFilter, setZoneFilter] = useState("");
   const [engineerFilter, setEngineerFilter] = useState(
     params.get("engineer") || "",
@@ -127,6 +129,8 @@ export default function AdminTickets() {
   >();
   const clearFilters = () => {
     applyStatus("");
+    setStateFilter("");
+    setDistrictFilter("");
     setZoneFilter("");
     setEngineerFilter("");
     setWaitingReasonFilter("");
@@ -152,7 +156,7 @@ export default function AdminTickets() {
   const [genMobile, setGenMobile] = useState("");
   const genSearchRef = useRef<HTMLDivElement>(null);
 
-  const [suggestionPosition, setSuggestionPosition] = useState({
+  const [, setSuggestionPosition] = useState({
     top: 0,
     left: 0,
     width: 0,
@@ -174,11 +178,7 @@ export default function AdminTickets() {
   const [editingTicket, setEditingTicket] =
     useState<TicketWithRelations | null>(null);
 
-  const [waitingUpdateTicket, setWaitingUpdateTicket] =
-    useState<TicketWithRelations | null>(null);
-
-  const [waitingUpdateStatus, setWaitingUpdateStatus] =
-    useState<WaitingStatus>("ready_to_dispatch");
+  
 
   const [waitingUpdating, setWaitingUpdating] = useState(false);
 
@@ -269,11 +269,39 @@ export default function AdminTickets() {
     };
   }, [customerSuggestions.length, genCustomer]);
 
+  const stateOptions = useMemo(() => {
+    const values = [
+      stateFilter,
+      ...tickets.map((t) => t.customer?.state?.trim() ?? ""),
+    ];
+
+    return Array.from(new Set(values.filter(Boolean))).sort(
+      (a, b) => a.localeCompare(b),
+    );
+  }, [tickets, stateFilter]);
+
+  const districtOptions = useMemo(() => {
+    const matchingTickets = stateFilter
+      ? tickets.filter(
+          (t) => t.customer?.state?.trim() === stateFilter,
+        )
+      : tickets;
+
+    const values = [
+      districtFilter,
+      ...matchingTickets.map(
+        (t) => t.customer?.district?.trim() ?? "",
+      ),
+    ];
+
+    return Array.from(new Set(values.filter(Boolean))).sort(
+      (a, b) => a.localeCompare(b),
+    );
+  }, [tickets, stateFilter, districtFilter]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const now = new Date();
-
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    
 
     return tickets
       .filter((t) => {
@@ -349,6 +377,24 @@ export default function AdminTickets() {
           return false;
         }
         // -----------------------------
+        // State filter
+        // -----------------------------
+        if (stateFilter) {
+          if (t.customer?.state?.trim() !== stateFilter) {
+            return false;
+          }
+        }
+
+        // -----------------------------
+        // District filter
+        // -----------------------------
+        if (districtFilter) {
+          if (t.customer?.district?.trim() !== districtFilter) {
+            return false;
+          }
+        }
+
+        // -----------------------------
         // Zone filter
         // -----------------------------
         if (zoneFilter) {
@@ -372,6 +418,10 @@ export default function AdminTickets() {
 
         if (waitingReasonFilter) {
           if (t.status !== "waiting") {
+            return false;
+          }
+
+          if (t.waiting_status) {
             return false;
           }
 
@@ -413,16 +463,18 @@ export default function AdminTickets() {
           new Date(a.created_date).getTime() -
           new Date(b.created_date).getTime(),
       );
-  }, [
-    tickets,
-    search,
-    zoneFilter,
-    waitingReasonFilter,
-    waitingStatusFilter,
-    createdDateFilter,
-    paymentFilter,
-    dashboardFilter,
-  ]);
+    }, [
+      tickets,
+      search,
+      stateFilter,
+      districtFilter,
+      zoneFilter,
+      waitingReasonFilter,
+      waitingStatusFilter,
+      createdDateFilter,
+      paymentFilter,
+      dashboardFilter,
+    ]);
 
   const applyStatus = (s: TicketStatus | "") => {
     setStatusFilter(s);
@@ -476,21 +528,7 @@ export default function AdminTickets() {
     setGenOpen(true);
   };
 
-  const openUpdateTicket = async (ticket: TicketWithRelations) => {
-    setEditingTicket(ticket);
-    setGenMobile(ticket.customer?.mobile ?? "");
-    const customer = await getCustomer(ticket.customer_id);
-    setGenCustomer(customer);
-
-    // Fetch all products for that customer
-    const products = await listProductsForCustomer(ticket.customer_id);
-    setGenProducts(products);
-    setGenProductId(ticket.product_id);
-    setGenComplaint(ticket.complaint);
-    setGenPriority(ticket.priority);
-    setGenEngineerId(ticket.engineer_id ?? "");
-    setGenOpen(true);
-  };
+  
   const handleWaitingUpdateDirect = async (ticket: TicketWithRelations) => {
     let nextStatus: WaitingStatus | null = null;
 
@@ -498,6 +536,8 @@ export default function AdminTickets() {
       nextStatus = "ready_to_dispatch";
     } else if (ticket.waiting_reasons === "waiting_for_spares") {
       nextStatus = "spares_ready";
+    } else if (ticket.waiting_reasons === "customer_approval") {
+      nextStatus = "customer_approved";
     }
 
     if (!nextStatus) return;
@@ -510,7 +550,9 @@ export default function AdminTickets() {
       toast(
         nextStatus === "ready_to_dispatch"
           ? "Waiting status updated to Ready to dispatch."
-          : "Waiting status updated to Spares ready.",
+          : nextStatus === "spares_ready"
+            ? "Waiting status updated to Spares ready."
+            : "Waiting status updated to Customer approved.",
         "success",
       );
 
@@ -665,7 +707,7 @@ export default function AdminTickets() {
           </div>
 
           {/* Filters */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {/* Status */}
             <Select
               value={statusFilter}
@@ -680,6 +722,38 @@ export default function AdminTickets() {
               ))}
             </Select>
             {/* Zone */}
+            {/* State */}
+            <Select
+              value={stateFilter}
+              onChange={(e) => {
+                setStateFilter(e.target.value);
+                setDistrictFilter("");
+              }}
+              aria-label="Filter by state"
+            >
+              <option value="">All states</option>
+
+              {stateOptions.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </Select>
+
+            {/* District */}
+            <Select
+              value={districtFilter}
+              onChange={(e) => setDistrictFilter(e.target.value)}
+              aria-label="Filter by district"
+            >
+              <option value="">All districts</option>
+
+              {districtOptions.map((district) => (
+                <option key={district} value={district}>
+                  {district}
+                </option>
+              ))}
+            </Select>
             <Select
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
@@ -781,11 +855,17 @@ export default function AdminTickets() {
 
           {/* Filter information / reset */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <Filter className="h-4 w-4" />
               {dashboardFilter === "today" && <span>Today Task</span>}
 
               {dashboardFilter === "pending-task" && <span>Pending Task</span>}
+              {stateFilter && <span>State: {stateFilter}</span>}
+
+              {districtFilter && (
+                <span>District: {districtFilter}</span>
+              )}
+
               {zoneFilter && <span>Zone: {zoneFilter}</span>}
               {waitingReasonFilter && (
                 <span>
@@ -813,6 +893,8 @@ export default function AdminTickets() {
             </div>
 
             {(statusFilter ||
+              stateFilter ||
+              districtFilter ||
               zoneFilter ||
               engineerFilter ||
               waitingReasonFilter ||
@@ -1013,12 +1095,18 @@ export default function AdminTickets() {
                             Update
                           </Link>
                         )}
+                        <Link
+                          to={`/admin/tickets/${t.id}`}
+                          className="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-700 dark:text-teal-400"
+                        >
+                          Open <ChevronRight className="h-4 w-4" />
+                        </Link>
+
                         {t.status === "waiting" &&
                           !t.waiting_status &&
-                          (t.waiting_reasons?.includes("intero_office") ||
-                            t.waiting_reasons?.includes(
-                              "waiting_for_spares",
-                            )) && (
+                          (t.waiting_reasons === "intero_office" ||
+                            t.waiting_reasons === "waiting_for_spares" ||
+                            t.waiting_reasons === "customer_approval") && (
                             <button
                               type="button"
                               onClick={() => handleWaitingUpdateDirect(t)}
@@ -1028,13 +1116,6 @@ export default function AdminTickets() {
                               Update
                             </button>
                           )}
-
-                        <Link
-                          to={`/admin/tickets/${t.id}`}
-                          className="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-700 dark:text-teal-400"
-                        >
-                          Open <ChevronRight className="h-4 w-4" />
-                        </Link>
                       </div>
                     </td>
                   </tr>

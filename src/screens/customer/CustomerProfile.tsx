@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { User, AtSign, Phone, MapPin, Building2, Shield } from 'lucide-react';
+import { AtSign, Phone, Building2, Shield } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -28,12 +28,14 @@ export default function CustomerProfile() {
           setForm({ name: p.customer_name, mobile: p.mobile, email: p.email ?? '', address: p.address ?? '' });
           // Fetch the auth profile to get the username
           const { data: authUser } = await supabase.auth.getUser();
-          if (authUser.data?.user) {
+
+          if (authUser?.user) {
             const { data: prof } = await supabase
               .from('profiles')
               .select('username')
-              .eq('id', authUser.data.user.id)
+              .eq('id', authUser.user.id)
               .maybeSingle();
+
             if (prof?.username) setUsername(prof.username);
           }
         }

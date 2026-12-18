@@ -41,18 +41,30 @@ export default function EngineerDashboard() {
 
   useEffect(() => {
     if (!profile) return;
-    (async () => {
+
+    const engineerId = profile.id;
+    let active = true;
+    let requestId = 0;
+
+    const loadDashboard = async () => {
+      const currentRequest = ++requestId;
+
       try {
         const { data, error } = await supabase
           .from("tickets")
           .select(
             `*, customer:customers(id, customer_name, mobile), product:products(id, product_name, model, serial_number)`,
           )
-          .eq("engineer_id", profile.id)
+          .eq("engineer_id", engineerId)
+          .eq("is_deleted", false)
           .order("updated_date", { ascending: false });
-        if (error) throw error;
-        const rows = (data ?? []) as unknown as TicketWithRelations[];
-        const by = (s: string) => rows.filter((r) => r.status === s).length;
+
+          if (error) throw error;
+
+          if (!active || currentRequest !== requestId) return;
+
+          const rows = (data ?? []) as unknown as TicketWithRelations[];
+          const by = (s: string) => rows.filter((r) => r.status === s).length;
 
         const now = new Date();
 
@@ -118,14 +130,37 @@ export default function EngineerDashboard() {
           sparesReady,
         });
 
-        setRecent(rows.slice(0, 5));
+            setRecent(rows.slice(0, 5));
       } catch (err) {
-        // swallow; dashboard is non-fatal
+        console.error("Failed to refresh engineer dashboard:", err);
       } finally {
-        setLoading(false);
+        if (active && currentRequest === requestId) {
+          setLoading(false);
+        }
       }
-    })();
-  }, [profile, refreshKey]);
+    };
+
+    void loadDashboard();
+
+    // Automatic refresh fallback every 20 seconds
+    const interval = window.setInterval(() => {
+      void loadDashboard();
+    }, 20000);
+
+    // Refresh when returning to the browser tab
+    const handleFocus = () => {
+      void loadDashboard();
+    };
+
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+    };
+    }, [profile, refreshKey]);
+  
 
   if (loading || !counts)
     return (

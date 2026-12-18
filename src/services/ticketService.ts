@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { generateOtp, generateTicketCode } from "@/utils/codes";
+import { generateTicketCode } from "@/utils/codes";
 import { logAudit } from "@/services/auditService";
 import type {
   Priority,
@@ -46,7 +46,7 @@ async function getCurrentWarehouseScope(): Promise<{
 
 const relationsSelect = `
   *,
-  customer:customers(id, customer_name, mobile, email, address, warehouse_id),
+  customer:customers(id, customer_name, mobile, email, state, district, address, warehouse_id),
   product:products(id, product_name, brand, model, serial_number),
   engineer:profiles!tickets_engineer_id_fkey(id, name, designation, mobile),
   feedback:ticket_feedback(id, rating, comments, created_at)

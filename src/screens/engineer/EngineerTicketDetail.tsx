@@ -7,14 +7,10 @@ import {
   Mail,
   Package,
   Hash,
-  Wrench,
-  Upload,
   X,
-  Loader2,
   AlertCircle,
   ShieldCheck,
   ArrowRightLeft,
-  KeyRound,
   Check,
   Lock,
   ImagePlus,
@@ -40,8 +36,7 @@ import {
   getTicket,
   listHistory,
   updateTicketStatus,
-  generateAndStoreOtp,
-  verifyOtp,
+  
   closeTicket,
   uploadTicketImage,
   createTransferRequest,
@@ -156,6 +151,10 @@ export default function EngineerTicketDetail() {
       setFeedback(f);
       setWaitingReason(t.status === "waiting" ? (t.waiting_reasons ?? "") : "");
     } catch (err) {
+      setTicket(null);
+      setHistory([]);
+      setFeedback(null);
+
       toast((err as Error).message, "error");
     } finally {
       setLoading(false);
@@ -341,8 +340,17 @@ export default function EngineerTicketDetail() {
         toEngineer: transferTo || undefined,
         reason: transferReason.trim(),
       });
-      toast("Transfer request submitted to admin.", "success");
+      toast(
+        "Transfer request submitted. The ticket will be hidden until the admin makes a decision.",
+        "success",
+      );
+
       setTransferOpen(false);
+      setTicket(null);
+
+      navigate("/engineer/tickets", {
+        replace: true,
+      });
     } catch (err) {
       toast((err as Error).message, "error");
     } finally {

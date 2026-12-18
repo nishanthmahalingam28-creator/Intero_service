@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Shield, ArrowLeft, ArrowRight, AlertCircle, User } from 'lucide-react';
-import { useTheme } from '@/contexts/ThemeContext';
+import { Shield, ArrowLeft, ArrowRight, AlertCircle } from 'lucide-react';
+
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Input';
 import { toast } from '@/components/ui/Feedback';
 import { registerCustomer } from '@/services/authService';
 
 export default function CustomerRegisterPage() {
-  const { theme } = useTheme();
+  
   const navigate = useNavigate();
 
   const [form, setForm] = useState({ name: '', username: '', password: '', mobile: '', address: '' });

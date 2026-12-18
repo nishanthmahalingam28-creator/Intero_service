@@ -68,6 +68,8 @@ export interface Customer {
   customer_name: string;
   mobile: string;
   email: string | null;
+  state: string | null;
+  district: string | null;
   address: string | null;
   zone: string | null;
   warehouse_id: string | null;
@@ -240,7 +242,7 @@ export interface TicketWithRelations extends Ticket {
   customer?: Pick<
     Customer,
     "id" | "customer_name" | "mobile" | "email" | "address" | "warehouse_id"
-  >;
+  > & Partial<Pick<Customer, "state" | "district">>;
   product?: Pick<
     Product,
     "id" | "product_name" | "brand" | "model" | "serial_number"

@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import {
+  getStates,
+  getDistricts,
+  type LocationOption,
+} from "@/services/locationService";
+import {
   Users,
   Search,
   Phone,
@@ -26,7 +31,8 @@ import { useToast } from "@/hooks/useToast";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   listCustomersWithProducts,
-  findCustomerByMobile,
+  findCustomersByMobile,
+  updateCustomer,
   createCustomer,
   createProduct,
   updateProduct,
@@ -45,8 +51,8 @@ import type {
   Customer,
   Product,
   ProductCategory,
-  ProductBrand,
-  ProductModel,
+  
+
 } from "@/types";
 import { formatDate } from "@/utils/format";
 import {
@@ -173,6 +179,8 @@ export default function AdminCustomers() {
     customerName: "",
     mobile: "",
     email: "",
+    state: "",
+    district: "",
     address: "",
     zone: "",
     productName: "",
@@ -184,9 +192,76 @@ export default function AdminCustomers() {
     installationStatus: "Pending",
     installationDate: "",
   });
+  const [states, setStates] = useState<LocationOption[]>([]);
+
+const [districts, setDistricts] =
+  useState<LocationOption[]>([]);
+
+const [loadingStates, setLoadingStates] = useState(false);
+
+const [loadingDistricts, setLoadingDistricts] = useState(false);
+
+const selectedStateCode = states.find(
+  (state) => state.name === regForm.state,
+)?.code;
+
+useEffect(() => {
+  if (!formOpen || editingProduct) return;
+
+  let cancelled = false;
+
+  setLoadingStates(true);
+
+  getStates()
+    .then((data) => {
+      if (!cancelled) setStates(data);
+    })
+    .catch(() => {
+      if (!cancelled) {
+        setStates([]);
+        toast("Unable to load states. Reopen the form.", "error");
+      }
+    })
+    .finally(() => {
+      if (!cancelled) setLoadingStates(false);
+    });
+
+  return () => {
+    cancelled = true;
+  };
+}, [formOpen, editingProduct,toast]);
+
+useEffect(() => {
+  setDistricts([]);
+
+  if (!formOpen || editingProduct || !selectedStateCode) {
+    setLoadingDistricts(false);
+    return;
+  }
+
+  let cancelled = false;
+
+  setLoadingDistricts(true);
+
+  getDistricts(selectedStateCode)
+    .then((data) => {
+      if (!cancelled) setDistricts(data);
+    })
+    .catch(() => {
+      if (!cancelled) {
+        toast("Unable to load districts. Re-select the state.", "error");
+      }
+    })
+    .finally(() => {
+      if (!cancelled) setLoadingDistricts(false);
+    });
+
+  return () => {
+    cancelled = true;
+  };
+}, [formOpen, editingProduct, selectedStateCode, toast]);
   const patchRegForm = (
     changes: Partial<typeof regForm>,
-    _validate = false,
   ) => {
     setRegForm((prev) => ({
       ...prev,
@@ -314,10 +389,22 @@ export default function AdminCustomers() {
     }
   }, [formOpen]);
 
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await listCustomersWithProducts();
+      setCustomers(list);
+    } catch (err) {
+      toast((err as Error).message, "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
   useEffect(() => {
     refresh();
     loadProductCatalog();
-  }, []);
+  }, [refresh]);
 
   const loadProductCatalog = async () => {
     const data: ProductCategory[] = await listProductCategories();
@@ -356,17 +443,7 @@ export default function AdminCustomers() {
     listProductModels(selectedBrandId).then(setModels);
   }, [selectedBrandId, selectedCategoryId]);
 
-  const refresh = async () => {
-    setLoading(true);
-    try {
-      const list = await listCustomersWithProducts();
-      setCustomers(list);
-    } catch (err) {
-      toast((err as Error).message, "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+  
 
   const hasActiveFilters =
     warrantyFilter !== "all" ||
@@ -484,13 +561,15 @@ export default function AdminCustomers() {
       setSearching(false);
     }
   };
-  const openRegister = (customer?: Customer) => {
+  const openRegister = useCallback((customer?: Customer) => {
     setEditingProduct(null);
     setFormContextCustomer(customer ?? null);
     setRegForm({
       customerName: customer?.customer_name ?? "",
       mobile: customer?.mobile ?? searchMobile ?? "",
       email: customer?.email ?? "",
+      state: customer?.state ?? "",
+      district: customer?.district ?? "",
       address: customer?.address ?? "",
       zone: customer?.zone ?? "",
       productName: "",
@@ -511,7 +590,8 @@ export default function AdminCustomers() {
     setCustomBrand("");
     setCustomModel("");
     setFormOpen(true);
-  };
+    }, [searchMobile]);
+  
   useEffect(() => {
     if (searchParams.get("registerProduct") === "true") {
       openRegister();
@@ -520,7 +600,7 @@ export default function AdminCustomers() {
       nextParams.delete("registerProduct");
       setSearchParams(nextParams, { replace: true });
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, openRegister]);
 
   const openEdit = async (product: Product, customer?: Customer) => {
     setEditingProduct(product);
@@ -529,6 +609,8 @@ export default function AdminCustomers() {
       customerName: customer?.customer_name ?? "",
       mobile: customer?.mobile ?? "",
       email: customer?.email ?? "",
+      state: customer?.state ?? "",
+      district: customer?.district ?? "",
       address: customer?.address ?? "",
       zone: customer?.zone ?? "",
       productName: product.product_name,
@@ -569,12 +651,20 @@ export default function AdminCustomers() {
     setCustomModel("");
     setFormOpen(true);
   };
-  const isProductFormValid =
-    regForm.customerName.trim() !== "" &&
-    regForm.mobile.trim() !== "" &&
-    regForm.email.trim() !== "" &&
-    regForm.address.trim() !== "" &&
-    regForm.zone !== "" &&
+  const isLocationValid =
+  !!editingProduct ||
+  (!loadingStates &&
+    !loadingDistricts &&
+    states.some((s) => s.name === regForm.state) &&
+    districts.some((d) => d.name === regForm.district));
+
+const isProductFormValid =
+  regForm.customerName.trim() !== "" &&
+  regForm.mobile.trim() !== "" &&
+  regForm.email.trim() !== "" &&
+  isLocationValid &&
+  regForm.address.trim() !== "" &&
+  regForm.zone !== "" &&
     regForm.productName.trim() !== "" &&
     regForm.brand.trim() !== "" &&
     regForm.model.trim() !== "" &&
@@ -594,6 +684,10 @@ export default function AdminCustomers() {
     }
     if (!regForm.email.trim()) {
       toast("Email is required.", "error");
+      return;
+    }
+    if (!isLocationValid) {
+      toast("Please select a valid state and district.", "error");
       return;
     }
     if (!regForm.address.trim()) {
@@ -675,21 +769,43 @@ export default function AdminCustomers() {
         });
         toast("Product updated successfully.", "success");
       } else {
-        let customer = found && found.mobile === regForm.mobile ? found : null;
-        if (!customer) {
-          const existing = await findCustomerByMobile(regForm.mobile);
-          customer = existing ?? null;
-        }
-        if (!customer) {
-          customer = await createCustomer({
-            customerName: regForm.customerName,
-            mobile: regForm.mobile,
-            email: regForm.email,
-            address: regForm.address,
-            zone: regForm.zone,
-            warehouseId: profile?.warehouse_id,
-          });
-        }
+        let customer =
+  formContextCustomer?.mobile === regForm.mobile
+    ? formContextCustomer
+    : null;
+
+if (!customer) {
+  const matches = await findCustomersByMobile(regForm.mobile);
+
+  if (matches.length > 1) {
+    throw new Error(
+      "Multiple customers have this mobile number. Select the customer first.",
+    );
+  }
+
+  customer = matches[0] ?? null;
+}
+
+if (!customer) {
+  customer = await createCustomer({
+    customerName: regForm.customerName,
+    mobile: regForm.mobile,
+    email: regForm.email,
+    state: regForm.state,
+    district: regForm.district,
+    address: regForm.address,
+    zone: regForm.zone,
+    warehouseId: profile?.warehouse_id,
+  });
+} else if (
+  customer.state !== regForm.state ||
+  customer.district !== regForm.district
+) {
+  customer = await updateCustomer(customer.id, {
+    state: regForm.state,
+    district: regForm.district,
+  });
+}
         const productName =
           selectedCategoryId === "other"
             ? customProductName.trim()
@@ -1309,6 +1425,64 @@ export default function AdminCustomers() {
                   disabled={!!editingProduct}
                 />
               </Field>
+              <Field label="State" required={!editingProduct}>
+                {editingProduct ? (
+                  <Input value={regForm.state} disabled />
+                ) : (
+                  <Select
+                    value={regForm.state}
+                    disabled={loadingStates}
+                    onChange={(e) => {
+                      setDistricts([]);
+
+                      setRegForm((prev) => ({
+                        ...prev,
+                        state: e.target.value,
+                        district: "",
+                      }));
+                    }}
+                  >
+                    <option value="">
+                      {loadingStates ? "Loading states..." : "Select state"}
+                    </option>
+
+                    {states.map((state) => (
+                      <option key={state.code} value={state.name}>
+                        {state.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+
+              <Field label="District" required={!editingProduct}>
+                {editingProduct ? (
+                  <Input value={regForm.district} disabled />
+                ) : (
+                  <Select
+                    value={regForm.district}
+                    disabled={!selectedStateCode || loadingDistricts}
+                    onChange={(e) =>
+                      setRegForm((prev) => ({
+                        ...prev,
+                        district: e.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">
+                      {loadingDistricts
+                        ? "Loading districts..."
+                        : "Select district"}
+                    </option>
+
+                    {districts.map((district) => (
+                      <option key={district.code} value={district.name}>
+                        {district.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
               <Field label="Address" required>
                 <Input
                   value={regForm.address}
@@ -1403,10 +1577,10 @@ export default function AdminCustomers() {
                     setSelectedBrandId(value);
 
                     if (value === "other") {
-                      patchRegForm({ brand: "" }, true);
+                      patchRegForm({ brand: "" },);
                     } else {
                       const item = brands.find((b) => b.id === value);
-                      patchRegForm({ brand: item?.name ?? "" }, true);
+                      patchRegForm({ brand: item?.name ?? "" }, );
                     }
                   }}
                   disabled={
@@ -1428,7 +1602,7 @@ export default function AdminCustomers() {
                     value={customBrand}
                     onChange={(e) => {
                       setCustomBrand(e.target.value);
-                      patchRegForm({ brand: e.target.value }, true);
+                      patchRegForm({ brand: e.target.value }, );
                     }}
                     placeholder="Enter brand"
                   />
@@ -1443,10 +1617,10 @@ export default function AdminCustomers() {
                     setSelectedModelId(value);
 
                     if (value === "other") {
-                      patchRegForm({ model: "" }, true);
+                      patchRegForm({ model: "" }, );
                     } else {
                       const item = models.find((m) => m.id === value);
-                      patchRegForm({ model: item?.name ?? "" }, true);
+                      patchRegForm({ model: item?.name ?? "" }, );
                     }
                   }}
                   disabled={!selectedBrandId && selectedBrandId !== "other"}
@@ -1466,7 +1640,7 @@ export default function AdminCustomers() {
                     value={customModel}
                     onChange={(e) => {
                       setCustomModel(e.target.value);
-                      patchRegForm({ model: e.target.value }, true);
+                      patchRegForm({ model: e.target.value }, );
                     }}
                     placeholder="Enter model"
                   />

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRightLeft, Check, X, ArrowRight, UserCog } from 'lucide-react';
+import { ArrowRightLeft, Check, X, ArrowRight } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -28,9 +28,7 @@ export default function AdminTransfers() {
   const [selectedEngineer, setSelectedEngineer] = useState('');
   const [loadingEngineers, setLoadingEngineers] = useState(false);
 
-  useEffect(() => { refresh(); }, []);
-
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const list = await listTransferRequests();
@@ -40,7 +38,11 @@ export default function AdminTransfers() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const openApprove = async (req: TransferRequestWithRelations) => {
     setApproveTarget(req);

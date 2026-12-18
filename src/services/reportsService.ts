@@ -62,6 +62,8 @@ export interface CustomerReportFilters {
   phoneNumbers?: string[];
   productIds?: string[];
   warehouseId?: string;
+  state?: string;
+  district?: string;
   zone?: string;
 }
 
@@ -88,13 +90,26 @@ export async function runCustomerReport(
   if (filters.phoneNumbers && filters.phoneNumbers.length > 0) {
     q = q.in("mobile", filters.phoneNumbers);
   }
-  if (filters.warehouseId) q = q.eq("warehouse_id", filters.warehouseId);
-  if (filters.zone) q = q.eq("zone", filters.zone);
+  if (filters.warehouseId) {
+    q = q.eq("warehouse_id", filters.warehouseId);
+  }
+
+  if (filters.state) {
+    q = q.eq("state", filters.state);
+  }
+
+  if (filters.district) {
+    q = q.eq("district", filters.district);
+  }
+
+  if (filters.zone) {
+    q = q.eq("zone", filters.zone);
+  }
 
   const { data, error } = await q.order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
 
-  let rows: CustomerReportRow[] = [];
+  const rows: CustomerReportRow[] = [];
   for (const c of (data ?? []) as unknown as Array<{
     customer_code: string;
     customer_name: string;
@@ -177,6 +192,8 @@ export interface InstallationReportFilters {
   warehouseId?: string;
   customerIds?: string[];
   productIds?: string[];
+  state?: string;
+  district?: string;
   zone?: string;
 }
 
@@ -202,12 +219,14 @@ export async function runInstallationReport(
         code
       ),
 
-      customer:customers(
+      customer:customers${filters.state || filters.district ? "!inner" : ""}(
         id,
         customer_name,
         mobile,
+        state,
+        district,
         zone
-      )
+)
     `,
     )
     .eq("is_deleted", false);
@@ -254,6 +273,16 @@ export async function runInstallationReport(
   if (filters.productIds && filters.productIds.length > 0) {
     q = q.in("id", filters.productIds);
   }
+  // State filter
+  if (filters.state) {
+    q = q.eq("customer.state", filters.state);
+  }
+
+  // District filter
+  if (filters.district) {
+    q = q.eq("customer.district", filters.district);
+  }
+
   // --------------------------------
   // Order by installation date
   // --------------------------------
@@ -325,6 +354,8 @@ export interface TicketReportFilters {
   productIds?: string[];
   customerIds?: string[];
   warehouseId?: string;
+  state?: string;
+  district?: string;
   zone?: string;
 }
 
@@ -349,9 +380,11 @@ export async function runTicketReport(
         code
       ),
 
-      customer:customers(
+      customer:customers${filters.state || filters.district ? "!inner" : ""}(
         customer_name,
-        mobile
+        mobile,
+        state,
+        district
       ),
 
       product:products(
@@ -419,6 +452,20 @@ export async function runTicketReport(
   // --------------------------------
   if (filters.warehouseId) {
     q = q.eq("warehouse_id", filters.warehouseId);
+  }
+
+  // --------------------------------
+  // State filter
+  // --------------------------------
+  if (filters.state) {
+    q = q.eq("customer.state", filters.state);
+  }
+
+  // --------------------------------
+  // District filter
+  // --------------------------------
+  if (filters.district) {
+    q = q.eq("customer.district", filters.district);
   }
 
   // --------------------------------
@@ -500,13 +547,23 @@ export interface EngineerPerformanceFilters {
   engineerIds?: string[];
   dateFrom?: string;
   dateTo?: string;
+  state?: string;
+  district?: string;
   zone?: string;
 }
 
 export async function runEngineerPerformance(
   filters: EngineerPerformanceFilters = {},
 ): Promise<EngineerPerformanceRow[]> {
-  const { warehouseId, engineerIds, dateFrom, dateTo, zone } = filters;
+ const {
+    warehouseId,
+    engineerIds,
+    dateFrom,
+    dateTo,
+    state,
+    district,
+    zone,
+  } = filters;
 
   let engQ = supabase
     .from("profiles")
@@ -522,14 +579,30 @@ export async function runEngineerPerformance(
   });
   if (eErr) throw new Error(eErr.message);
 
-  let ticketQ = supabase
-    .from("tickets")
-    .select("engineer_id, status, created_date")
-    .not("engineer_id", "is", null)
-    .eq("is_deleted", false);
+  let ticketQ = (
+    state || district
+      ? supabase
+          .from("tickets")
+          .select(
+            "id, engineer_id, status, created_date, customer:customers!inner(state,district)",
+          )
+      : supabase
+          .from("tickets")
+          .select("id, engineer_id, status, created_date")
+  )
+  .not("engineer_id", "is", null)
+  .eq("is_deleted", false);
   if (warehouseId) {
     ticketQ = ticketQ.eq("warehouse_id", warehouseId);
   }
+  if (state) {
+    ticketQ = ticketQ.eq("customer.state", state);
+  }
+
+  if (district) {
+    ticketQ = ticketQ.eq("customer.district", district);
+  }
+
   if (zone) ticketQ = ticketQ.eq("zone", zone);
   if (dateFrom) ticketQ = ticketQ.gte("created_date", `${dateFrom}T00:00:00`);
   if (dateTo) ticketQ = ticketQ.lte("created_date", `${dateTo}T23:59:59`);
@@ -541,20 +614,14 @@ export async function runEngineerPerformance(
     .select("rating, ticket_id");
 
   const ticketEngineerByTicket: Record<string, string> = {};
-  let fbTicketQ = supabase
-    .from("tickets")
-    .select("id, engineer_id")
-    .eq("is_deleted", false);
-  if (dateFrom)
-    fbTicketQ = fbTicketQ.gte("created_date", `${dateFrom}T00:00:00`);
-  if (dateTo) fbTicketQ = fbTicketQ.lte("created_date", `${dateTo}T23:59:59`);
-  if (zone) fbTicketQ = fbTicketQ.eq("zone", zone);
-  const { data: fbTickets } = await fbTicketQ;
-  for (const t of (fbTickets ?? []) as {
+
+  for (const t of (tickets ?? []) as {
     id: string;
     engineer_id: string | null;
   }[]) {
-    if (t.engineer_id) ticketEngineerByTicket[t.id] = t.engineer_id;
+    if (t.engineer_id) {
+      ticketEngineerByTicket[t.id] = t.engineer_id;
+    }
   }
   const ratingSums: Record<string, { total: number; count: number }> = {};
   for (const f of (feedback ?? []) as { rating: number; ticket_id: string }[]) {

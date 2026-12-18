@@ -2,10 +2,11 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, ClipboardList, Users, Wrench, ArrowRightLeft,
-  Moon, Sun, LogOut, Menu, X, Shield, ChevronDown, Warehouse,
+  Moon, Sun, LogOut, Menu, X, ChevronDown, Warehouse,
   FileBarChart, Search, UserCog, Package, Star,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import NotificationBell from '@/components/layout/NotificationBell';
 import { useTheme } from '@/contexts/ThemeContext';
 import { RoleBadge } from '@/components/ui/Badge';
 import type { Role } from '@/types';
@@ -208,6 +209,7 @@ export function AppShell({ children, role }: { children: ReactNode; role: Role }
 
           <div className="ml-auto flex items-center gap-2">
             {profile && <RoleBadge role={profile.role} />}
+            {profile && <NotificationBell key={profile.id} />}
             <button
               onClick={toggleTheme}
               className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"

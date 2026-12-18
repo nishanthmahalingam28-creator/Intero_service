@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FileBarChart,
   Users,
   ClipboardList,
   Wrench,
-  Download,
+  
   FileText,
   FileSpreadsheet,
   File as FileCsv,
@@ -42,9 +42,7 @@ import type {
   Profile,
   Customer,
   Product,
-  ProductCategory,
-  ProductBrand,
-  ProductModel,
+  
 } from "@/types";
 
 type ReportType = "customer" | "ticket" | "engineer" | "installation";
@@ -224,7 +222,37 @@ export default function ReportsPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [whFilter, setWhFilter] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
   const [zoneFilter, setZoneFilter] = useState("");
+
+  const stateOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        customers
+          .map((c) => c.state)
+          .filter((value): value is string =>
+            Boolean(value?.trim()),
+          ),
+      ),
+    ).sort((a, b) => a.localeCompare(b));
+  }, [customers]);
+
+  const districtOptions = useMemo(() => {
+    const matchingCustomers = stateFilter
+      ? customers.filter((c) => c.state === stateFilter)
+      : customers;
+
+    return Array.from(
+      new Set(
+        matchingCustomers
+          .map((c) => c.district)
+          .filter((value): value is string =>
+            Boolean(value?.trim()),
+          ),
+      ),
+    ).sort((a, b) => a.localeCompare(b));
+  }, [customers, stateFilter]);
 
   // customer report filters
   const [selectedCustomerNames, setSelectedCustomerNames] = useState<string[]>(
@@ -233,28 +261,17 @@ export default function ReportsPage() {
   const [selectedCustomerPhones, setSelectedCustomerPhones] = useState<
     string[]
   >([]);
-  const [productName, setProductName] = useState("");
-  const [brand, setBrand] = useState("");
-  const [model, setModel] = useState("");
+  
   const [selectedCustomerProductKeys, setSelectedCustomerProductKeys] =
     useState<string[]>([]);
   const [
     selectedCustomerReportCustomerIds,
     setSelectedCustomerReportCustomerIds,
   ] = useState<string[]>([]);
-  const [productCategories, setProductCategories] = useState<ProductCategory[]>(
-    [],
-  );
-  const [productBrands, setProductBrands] = useState<ProductBrand[]>([]);
-  const [productModels, setProductModels] = useState<ProductModel[]>([]);
-
-  const [selectedCategoryId, setSelectedCategoryId] = useState("");
-  const [selectedBrandId, setSelectedBrandId] = useState("");
-  const [selectedModelId, setSelectedModelId] = useState("");
+  
 
   // ticket report filters
-  const [status, setStatus] = useState<TicketStatus | "">("");
-  const [engineerId, setEngineerId] = useState("");
+  
   const [selectedTicketStatuses, setSelectedTicketStatuses] = useState<
     TicketStatus[]
   >([]);
@@ -262,9 +279,9 @@ export default function ReportsPage() {
   const [selectedTicketEngineerIds, setSelectedTicketEngineerIds] = useState<
     string[]
   >([]);
-  const [priority, setPriority] = useState<Priority | "">("");
+  const [priority] = useState<Priority | "">("");
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
-  const [productId, setProductId] = useState("");
+  
   const [selectedTicketProductKeys, setSelectedTicketProductKeys] = useState<
     string[]
   >([]);
@@ -427,103 +444,18 @@ export default function ReportsPage() {
     loadReportOptions();
   }, [isEngineer, profile?.id, effectiveWhId, toast]);
 
-  useEffect(() => {
-    const loadProductCategories = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("product_categories")
-          .select("id, name")
-          .order("name", { ascending: true });
 
-        if (error) {
-          console.error("Failed to load product categories:", error);
-          return;
-        }
-
-        setProductCategories((data ?? []) as ProductCategory[]);
-      } catch (error) {
-        console.error("Failed to load product categories:", error);
-      }
-    };
-
-    loadProductCategories();
-  }, []);
-
-  useEffect(() => {
-    const loadProductBrands = async () => {
-      if (!selectedCategoryId) {
-        setProductBrands([]);
-        setSelectedBrandId("");
-        setBrand("");
-        setProductModels([]);
-        setSelectedModelId("");
-        setModel("");
-        return;
-      }
-
-      try {
-        const { data, error } = await supabase
-          .from("product_brands")
-          .select("id, category_id, name")
-          .eq("category_id", selectedCategoryId)
-          .order("name", { ascending: true });
-
-        if (error) {
-          console.error("Failed to load product brands:", error);
-          setProductBrands([]);
-          return;
-        }
-
-        setProductBrands((data ?? []) as ProductBrand[]);
-      } catch (error) {
-        console.error("Failed to load product brands:", error);
-        setProductBrands([]);
-      }
-    };
-
-    loadProductBrands();
-  }, [selectedCategoryId]);
-
-  useEffect(() => {
-    const loadProductModels = async () => {
-      if (!selectedBrandId) {
-        setProductModels([]);
-        setSelectedModelId("");
-        setModel("");
-        return;
-      }
-
-      try {
-        const { data, error } = await supabase
-          .from("product_models")
-          .select("id, brand_id, name")
-          .eq("brand_id", selectedBrandId)
-          .order("name", { ascending: true });
-
-        if (error) {
-          console.error("Failed to load product models:", error);
-          setProductModels([]);
-          return;
-        }
-
-        setProductModels((data ?? []) as ProductModel[]);
-      } catch (error) {
-        console.error("Failed to load product models:", error);
-        setProductModels([]);
-      }
-    };
-
-    loadProductModels();
-  }, [selectedBrandId]);
 
   // Reset dependent filters when warehouse changes
   useEffect(() => {
-    setEngineerId("");
+    setStateFilter("");
+    setDistrictFilter("");
+    
     setSelectedTicketEngineerIds([]);
     setSelectedTicketStatuses([]);
     setSelectedEngineerIds([]);
     setSelectedCustomerIds([]);
-    setProductId("");
+    
     setSelectedTicketProductKeys([]);
     setSelectedCustomerNames([]);
     setSelectedCustomerPhones([]);
@@ -568,6 +500,8 @@ export default function ReportsPage() {
                   .map((p) => p.id)
               : undefined,
           warehouseId: effectiveWhId,
+          state: stateFilter || undefined,
+          district: districtFilter || undefined,
           zone: zoneFilter || undefined,
         };
         const rows = await runCustomerReport(f);
@@ -607,6 +541,8 @@ export default function ReportsPage() {
                   .map((p) => p.id)
               : undefined,
           warehouseId: effectiveWhId,
+          state: stateFilter || undefined,
+          district: districtFilter || undefined,
           zone: zoneFilter || undefined,
         };
         const rows = await runTicketReport(f);
@@ -618,6 +554,8 @@ export default function ReportsPage() {
             selectedEngineerIds.length > 0 ? selectedEngineerIds : undefined,
           dateFrom: dateFrom || undefined,
           dateTo: dateTo || undefined,
+          state: isSuperAdmin ? stateFilter || undefined : undefined,
+          district: isSuperAdmin ? districtFilter || undefined : undefined,
           zone: zoneFilter || undefined,
         };
 
@@ -647,6 +585,8 @@ export default function ReportsPage() {
                   })
                   .map((p) => p.id)
               : undefined,
+          state: isSuperAdmin ? stateFilter || undefined : undefined,
+          district: isSuperAdmin ? districtFilter || undefined : undefined,
           zone: zoneFilter || undefined,
         };
 
@@ -828,6 +768,48 @@ export default function ReportsPage() {
                   ))}
                 </Select>
               </Field>
+            )}
+
+            {/* State and District — All service roles */}
+            {(isSuperAdmin || profile?.role === "admin" || isEngineer) && (
+              <>
+                <Field label="State">
+                  <Select
+                    value={stateFilter}
+                    onChange={(e) => {
+                      setStateFilter(e.target.value);
+                      setDistrictFilter("");
+                      resetResults();
+                    }}
+                  >
+                    <option value="">All states</option>
+
+                    {stateOptions.map((state) => (
+                      <option key={state} value={state}>
+                        {state}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+
+                <Field label="District">
+                  <Select
+                    value={districtFilter}
+                    onChange={(e) => {
+                      setDistrictFilter(e.target.value);
+                      resetResults();
+                    }}
+                  >
+                    <option value="">All districts</option>
+
+                    {districtOptions.map((district) => (
+                      <option key={district} value={district}>
+                        {district}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </>
             )}
 
             {/* Zone — shared across all report types and all roles */}

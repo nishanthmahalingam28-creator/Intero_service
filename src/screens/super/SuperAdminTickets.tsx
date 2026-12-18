@@ -11,7 +11,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
 import { StatusBadge, PriorityBadge } from "@/components/ui/Badge";
-import { EmptyState, LoadingScreen, Modal } from "@/components/ui/Feedback";
+import { EmptyState, LoadingScreen } from "@/components/ui/Feedback";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/hooks/useToast";
 import {
@@ -71,11 +71,7 @@ const WAITING_STATUS_LABELS: Record<string, string> = {
   spares_ready: "Spares ready",
   customer_approved: "Customer approved",
 };
-const WAITING_REASON_TO_STATUS: Record<string, WaitingStatus> = {
-  intero_office: "ready_to_dispatch",
-  waiting_for_spares: "spares_ready",
-  customer_approval: "customer_approved",
-};
+
 export default function SuperAdminTickets() {
   const [params] = useSearchParams();
   const dashboardFilter = params.get("dashboardFilter");
@@ -88,6 +84,8 @@ export default function SuperAdminTickets() {
   const [statusFilter, setStatusFilter] = useState<TicketStatus | "">(
     (params.get("status") as TicketStatus) || "",
   );
+  const [stateFilter, setStateFilter] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
   const [zoneFilter, setZoneFilter] = useState("");
   const [engineerFilter] = useState(params.get("engineer") || "");
   const [whFilter, setWhFilter] = useState("");
@@ -101,11 +99,7 @@ export default function SuperAdminTickets() {
   const [paymentFilter, setPaymentFilter] = useState<"paid" | "not_paid" | "">(
     "",
   );
-  const [waitingUpdateTicket, setWaitingUpdateTicket] =
-    useState<TicketWithRelations | null>(null);
-
-  const [waitingUpdateStatus, setWaitingUpdateStatus] =
-    useState<WaitingStatus>("ready_to_dispatch");
+  
 
   const [waitingUpdating, setWaitingUpdating] = useState(false);
   useEffect(() => {
@@ -144,6 +138,36 @@ export default function SuperAdminTickets() {
     })();
   }, [statusFilter, engineerFilter, whFilter]);
 
+  const stateOptions = useMemo(() => {
+    const values = [
+      stateFilter,
+      ...tickets.map((t) => t.customer?.state?.trim() ?? ""),
+    ];
+
+    return Array.from(new Set(values.filter(Boolean))).sort(
+      (a, b) => a.localeCompare(b),
+    );
+  }, [tickets, stateFilter]);
+
+  const districtOptions = useMemo(() => {
+    const matchingTickets = stateFilter
+      ? tickets.filter(
+          (t) => t.customer?.state?.trim() === stateFilter,
+        )
+      : tickets;
+
+    const values = [
+      districtFilter,
+      ...matchingTickets.map(
+        (t) => t.customer?.district?.trim() ?? "",
+      ),
+    ];
+
+    return Array.from(new Set(values.filter(Boolean))).sort(
+      (a, b) => a.localeCompare(b),
+    );
+  }, [tickets, stateFilter, districtFilter]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
 
@@ -166,7 +190,34 @@ export default function SuperAdminTickets() {
         //     return false;
         //   }
         // }
+        // -----------------------------
+        // Zone filter
+        // -----------------------------
+        if (zoneFilter) {
+          if (t.zone !== zoneFilter) {
+            return false;
+          }
+        }
 
+
+        
+        // -----------------------------
+        // State filter
+        // -----------------------------
+        if (stateFilter) {
+          if (t.customer?.state?.trim() !== stateFilter) {
+            return false;
+          }
+        }
+
+        // -----------------------------
+        // District filter
+        // -----------------------------
+        if (districtFilter) {
+          if (t.customer?.district?.trim() !== districtFilter) {
+            return false;
+          }
+        }
         // -----------------------------
         // Zone filter
         // -----------------------------
@@ -260,6 +311,10 @@ export default function SuperAdminTickets() {
             return false;
           }
 
+          if (t.waiting_status) {
+            return false;
+          }
+
           if (t.waiting_reasons !== waitingReasonFilter) {
             return false;
           }
@@ -298,6 +353,8 @@ export default function SuperAdminTickets() {
   }, [
     tickets,
     search,
+    stateFilter,
+    districtFilter,
     zoneFilter,
     waitingReasonFilter,
     waitingStatusFilter,
@@ -325,33 +382,17 @@ export default function SuperAdminTickets() {
     });
     toast(`Exported ${filtered.length} ticket(s).`, "success");
   };
-  const getAllowedWaitingStatus = (
-    ticket: TicketWithRelations,
-  ): WaitingStatus | null => {
-    if (ticket.waiting_status) {
-      return ticket.waiting_status as WaitingStatus;
-    }
-
-    const reason = ticket.waiting_reasons;
-
-    if (reason) {
-      const mappedStatus = WAITING_REASON_TO_STATUS[reason];
-
-      if (mappedStatus) {
-        return mappedStatus;
-      }
-    }
-
-    return null;
-  };
+  
   const handleWaitingUpdateDirect = async (ticket: TicketWithRelations) => {
     let nextStatus: WaitingStatus | null = null;
 
     if (ticket.waiting_reasons === "intero_office") {
-      nextStatus = "ready_to_dispatch";
-    } else if (ticket.waiting_reasons === "waiting_for_spares") {
-      nextStatus = "spares_ready";
-    }
+    nextStatus = "ready_to_dispatch";
+  } else if (ticket.waiting_reasons === "waiting_for_spares") {
+    nextStatus = "spares_ready";
+  } else if (ticket.waiting_reasons === "customer_approval") {
+    nextStatus = "customer_approved";
+  }
 
     if (!nextStatus) return;
 
@@ -363,13 +404,17 @@ export default function SuperAdminTickets() {
       toast(
         nextStatus === "ready_to_dispatch"
           ? "Waiting status updated to Ready to dispatch."
-          : "Waiting status updated to Spares ready.",
+          : nextStatus === "spares_ready"
+            ? "Waiting status updated to Spares ready."
+            : "Waiting status updated to Customer approved.",
         "success",
       );
 
-      const list = await listTickets(
-        statusFilter ? { status: statusFilter } : {},
-      );
+      const list = await listTickets({
+        status: statusFilter || undefined,
+        engineerId: engineerFilter || undefined,
+        warehouseId: whFilter || undefined,
+      });
 
       setTickets(list);
     } catch (err) {
@@ -378,9 +423,7 @@ export default function SuperAdminTickets() {
       setWaitingUpdating(false);
     }
   };
-  const allowedWaitingStatus = waitingUpdateTicket
-    ? getAllowedWaitingStatus(waitingUpdateTicket)
-    : null;
+  
   return (
     <AppShell role="super_admin">
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -411,7 +454,7 @@ export default function SuperAdminTickets() {
           </div>
 
           {/* Filters */}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-7">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {/* Status */}
             <Select
               value={statusFilter}
@@ -425,6 +468,40 @@ export default function SuperAdminTickets() {
               {STATUS_OPTIONS.map((s) => (
                 <option key={s} value={s}>
                   {s[0].toUpperCase() + s.slice(1)}
+                </option>
+              ))}
+            </Select>
+            {/* State */}
+            <Select
+              value={stateFilter}
+              onChange={(e) => {
+                setStateFilter(e.target.value);
+                setDistrictFilter("");
+              }}
+              aria-label="Filter by state"
+              className="w-full"
+            >
+              <option value="">All states</option>
+
+              {stateOptions.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </Select>
+
+            {/* District */}
+            <Select
+              value={districtFilter}
+              onChange={(e) => setDistrictFilter(e.target.value)}
+              aria-label="Filter by district"
+              className="w-full"
+            >
+              <option value="">All districts</option>
+
+              {districtOptions.map((district) => (
+                <option key={district} value={district}>
+                  {district}
                 </option>
               ))}
             </Select>
@@ -508,6 +585,8 @@ export default function SuperAdminTickets() {
             {/* Clear */}
             {(search ||
               statusFilter ||
+              stateFilter ||
+              districtFilter ||
               zoneFilter ||
               whFilter ||
               waitingReasonFilter ||
@@ -519,6 +598,8 @@ export default function SuperAdminTickets() {
                 onClick={() => {
                   setSearch("");
                   setStatusFilter("");
+                  setStateFilter("");
+                  setDistrictFilter("");
                   setZoneFilter("");
                   setWhFilter("");
                   setWaitingReasonFilter("");
@@ -545,8 +626,20 @@ export default function SuperAdminTickets() {
           </div>
 
           {/* Active filter summary */}
-          {(zoneFilter || waitingReasonFilter || createdDateFilter) && (
+          {(stateFilter ||
+            districtFilter ||
+            zoneFilter ||
+            waitingReasonFilter ||
+            paymentFilter ||
+            createdDateFilter) && (
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+
+              {stateFilter && <span>State: {stateFilter}</span>}
+
+              {districtFilter && (
+                <span>District: {districtFilter}</span>
+              )}
+
               {zoneFilter && <span>Zone: {zoneFilter}</span>}
               {waitingReasonFilter && (
                 <span>
@@ -723,25 +816,27 @@ export default function SuperAdminTickets() {
                     </td>
                     <td className="px-5 py-3 text-right align-top">
                       <div className="flex flex-col items-end gap-2">
-                        {t.status === "waiting" &&
-                          !t.waiting_status &&
-                          (t.waiting_reasons === "intero_office" ||
-                            t.waiting_reasons === "waiting_for_spares") && (
-                            <button
-                              type="button"
-                              onClick={() => handleWaitingUpdateDirect(t)}
-                              disabled={waitingUpdating}
-                              className="inline-flex items-center justify-center rounded-md border border-cyan-300 bg-cyan-50 px-3 py-1.5 text-sm font-medium text-cyan-700 hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-cyan-700 dark:bg-cyan-950/30 dark:text-cyan-300"
-                            >
-                              Update
-                            </button>
-                          )}
                         <Link
-                          to={`/super/tickets/${t.id}`}
-                          className="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-700 dark:text-teal-400"
+                      to={`/super/tickets/${t.id}`}
+                      className="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-700 dark:text-teal-400"
+                    >
+                      Open <ChevronRight className="h-4 w-4" />
+                    </Link>
+
+                    {t.status === "waiting" &&
+                      !t.waiting_status &&
+                      (t.waiting_reasons === "intero_office" ||
+                        t.waiting_reasons === "waiting_for_spares" ||
+                        t.waiting_reasons === "customer_approval") && (
+                        <button
+                          type="button"
+                          onClick={() => handleWaitingUpdateDirect(t)}
+                          disabled={waitingUpdating}
+                          className="inline-flex items-center justify-center rounded-md border border-cyan-300 bg-cyan-50 px-3 py-1.5 text-sm font-medium text-cyan-700 hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-cyan-700 dark:bg-cyan-950/30 dark:text-cyan-300"
                         >
-                          Open <ChevronRight className="h-4 w-4" />
-                        </Link>
+                          Update
+                        </button>
+                      )}
                       </div>
                     </td>
                   </tr>

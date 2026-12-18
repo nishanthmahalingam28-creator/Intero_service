@@ -7,7 +7,20 @@ import type {
   ProductCategory,
   ProductBrand,
   ProductModel,
+  Warranty,
 } from "@/types";
+
+type WarrantyRow = Warranty & {
+  created_at?: string | null;
+};
+
+type ProductRow = Omit<Product, "warranty"> & {
+  warranty?: WarrantyRow | WarrantyRow[] | null;
+};
+
+type CustomerRow = Omit<CustomerWithProducts, "products"> & {
+  products?: ProductRow[] | null;
+};
 
 async function getCurrentWarehouseScope(): Promise<{
   role: string | null;
@@ -94,6 +107,8 @@ export async function createCustomer(input: {
   customerName: string;
   mobile: string;
   email?: string;
+  state?: string;
+  district?: string;
   address?: string;
   zone?: string;
   warehouseId?: string | null;
@@ -120,6 +135,8 @@ export async function createCustomer(input: {
       customer_name: input.customerName,
       mobile: input.mobile,
       email: input.email,
+      state: input.state ?? null,
+      district: input.district ?? null,
       address: input.address ?? null,
       zone: input.zone ?? null,
       warehouse_id: input.warehouseId ?? null,
@@ -138,6 +155,8 @@ export async function updateCustomer(
     customerName: string;
     mobile: string;
     email: string;
+    state: string;
+    district: string;
     address: string;
     zone: string;
     warehouseId: string;
@@ -148,6 +167,8 @@ export async function updateCustomer(
     patch.customer_name = input.customerName;
   if (input.mobile !== undefined) patch.mobile = input.mobile;
   if (input.email !== undefined) patch.email = input.email;
+  if (input.state !== undefined) patch.state = input.state;
+  if (input.district !== undefined) patch.district = input.district;
   if (input.address !== undefined) patch.address = input.address;
   if (input.zone !== undefined) patch.zone = input.zone;
   if (input.warehouseId !== undefined) patch.warehouse_id = input.warehouseId;
@@ -201,20 +222,14 @@ export async function listProductsForCustomer(
 
   if (error) throw new Error(error.message);
 
-  const products = (data ?? []).map((product: any) => {
+  const products = ((data ?? []) as ProductRow[]).map((product) => {
     const warranties = Array.isArray(product.warranty)
       ? product.warranty
       : product.warranty
         ? [product.warranty]
         : [];
 
-    const sortedWarranties = [...warranties].sort((a, b) => {
-      const aCreated = a.created_at ? new Date(a.created_at).getTime() : 0;
-
-      const bCreated = b.created_at ? new Date(b.created_at).getTime() : 0;
-
-      return bCreated - aCreated;
-    });
+    
 
     const latestWarranty =
       warranties.length > 0
@@ -360,13 +375,9 @@ export async function ensureProductCatalog(input: {
   };
 }
 
-function escapeIlike(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
-}
 
-function normalizeSerial(value: string | null | undefined): string {
-  return (value ?? "").trim().toLowerCase();
-}
+
+
 
 async function checkSerialViaEdgeFunction(input: {
   serialNumber: string;
@@ -793,6 +804,7 @@ export async function extendProductWarranty(
     end_date: newEndDate,
     reason: input.reason ?? null,
     created_by: input.createdBy ?? null,
+    notification_kind: "extended",
   });
 
   if (insertError) {
@@ -855,21 +867,21 @@ export async function listCustomersWithProducts(): Promise<
 
   if (error) throw new Error(error.message);
 
-  const customers = (data ?? []).map((customer: any) => ({
+  const customers = ((data ?? []) as CustomerRow[]).map((customer) => ({
     ...customer,
 
-    products: (customer.products ?? []).map((product: any) => {
+    products: (customer.products ?? []).map((product) => {
       // Only warranties belonging to THIS product
       const warranties = Array.isArray(product.warranty)
         ? product.warranty.filter(
-            (w: any) => String(w.product_id) === String(product.id),
+            (w) => String(w.product_id) === String(product.id),
           )
         : [];
 
       // Latest warranty = greatest created_at for THIS product
       const latestWarranty =
         warranties.length > 0
-          ? warranties.reduce((latest: any, current: any) => {
+          ? warranties.reduce<WarrantyRow | null>((latest, current) => {
               if (!latest) return current;
 
               const latestCreated = latest.created_at

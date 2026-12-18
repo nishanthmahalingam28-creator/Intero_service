@@ -2,13 +2,15 @@ import type { Product } from '@/types';
 
 
 export function getWarrantyEndDate(product: Product): Date | null {
-  if (!product.purchase_date || product.warranty_period <= 0) {
+  const warrantyPeriod = product.warranty_period ?? 0;
+
+  if (!product.purchase_date || warrantyPeriod <= 0) {
     return null;
   }
 
   const base = new Date(product.purchase_date);
   const extra = product.warranty_extended_months ?? 0;
-  const totalMonths = product.warranty_period + extra;
+  const totalMonths = warrantyPeriod + extra;
 
   return addMonths(base, totalMonths);
 }
