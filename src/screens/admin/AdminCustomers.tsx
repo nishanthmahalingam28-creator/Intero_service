@@ -46,6 +46,11 @@ import {
   listAllModelsForBrand,
   listAllProductBrands,
 } from "@/services/customerService";
+import {
+  listZones,
+  createZone,
+  type ZoneOption,
+} from "@/services/zoneService";
 
 import type {
   Customer,
@@ -55,6 +60,7 @@ import type {
 
 } from "@/types";
 import { formatDate } from "@/utils/format";
+
 import {
   getWarrantyEndDate,
   getWarrantyStatus,
@@ -165,6 +171,9 @@ export default function AdminCustomers() {
     "all",
   );
   const [zoneFilter, setZoneFilter] = useState("");
+  const [zones, setZones] = useState<ZoneOption[]>([]);
+  const [customZone, setCustomZone] = useState("");
+  const [loadingZones, setLoadingZones] = useState(false);
   const [productNameFilter, setProductNameFilter] = useState("");
   const [purchaseDateFilter, setPurchaseDateFilter] = useState("");
   const [installDateFilter, setInstallDateFilter] = useState("");
@@ -197,10 +206,43 @@ export default function AdminCustomers() {
 const [districts, setDistricts] =
   useState<LocationOption[]>([]);
 
-const [loadingStates, setLoadingStates] = useState(false);
+  const [loadingStates, setLoadingStates] = useState(false);
 
-const [loadingDistricts, setLoadingDistricts] = useState(false);
+  const [loadingDistricts, setLoadingDistricts] =
+    useState(false);
 
+  
+
+
+useEffect(() => {
+  let cancelled = false;
+
+  const load = async () => {
+    setLoadingZones(true);
+
+    try {
+      const data = await listZones();
+
+      if (!cancelled) {
+        setZones(data);
+      }
+    } catch (error) {
+      if (!cancelled) {
+        toast((error as Error).message, "error");
+      }
+    } finally {
+      if (!cancelled) {
+        setLoadingZones(false);
+      }
+    }
+  };
+
+  void load();
+
+  return () => {
+    cancelled = true;
+  };
+}, [toast]);
 const selectedStateCode = states.find(
   (state) => state.name === regForm.state,
 )?.code;
@@ -589,7 +631,8 @@ useEffect(() => {
     setCustomProductName("");
     setCustomBrand("");
     setCustomModel("");
-    setFormOpen(true);
+setCustomZone("");
+setFormOpen(true);
     }, [searchMobile]);
   
   useEffect(() => {
@@ -649,6 +692,7 @@ useEffect(() => {
     setCustomProductName("");
     setCustomBrand("");
     setCustomModel("");
+    setCustomZone("");
     setFormOpen(true);
   };
   const isLocationValid =
@@ -664,7 +708,8 @@ const isProductFormValid =
   regForm.email.trim() !== "" &&
   isLocationValid &&
   regForm.address.trim() !== "" &&
-  regForm.zone !== "" &&
+    regForm.zone !== "" &&
+  (regForm.zone !== "__other__" || customZone.trim() !== "") &&
     regForm.productName.trim() !== "" &&
     regForm.brand.trim() !== "" &&
     regForm.model.trim() !== "" &&
@@ -672,193 +717,234 @@ const isProductFormValid =
     regForm.purchaseDate !== "" &&
     (regForm.installationStatus !== "Completed" ||
       regForm.installationDate !== "");
-  const handleSaveProduct = async () => {
-    if (!regForm.customerName.trim()) {
-      toast("Customer name is required.", "error");
-      return;
-    }
+    const handleSaveProduct = async () => {
+  if (!regForm.customerName.trim()) {
+    toast("Customer name is required.", "error");
+    return;
+  }
 
-    if (!regForm.mobile.trim()) {
-      toast("Mobile number is required.", "error");
-      return;
-    }
-    if (!regForm.email.trim()) {
-      toast("Email is required.", "error");
-      return;
-    }
-    if (!isLocationValid) {
-      toast("Please select a valid state and district.", "error");
-      return;
-    }
-    if (!regForm.address.trim()) {
-      toast("Address is required.", "error");
-      return;
-    }
-    if (!regForm.zone) {
-      toast("Zone is required.", "error");
-      return;
-    }
-    if (!regForm.productName.trim()) {
-      toast("Product name is required.", "error");
-      return;
-    }
+  if (!regForm.mobile.trim()) {
+    toast("Mobile number is required.", "error");
+    return;
+  }
 
-    if (!regForm.brand.trim()) {
-      toast("Brand is required.", "error");
-      return;
-    }
+  if (!regForm.email.trim()) {
+    toast("Email is required.", "error");
+    return;
+  }
 
-    if (!regForm.model.trim()) {
-      toast("Model is required.", "error");
-      return;
-    }
+  if (!isLocationValid) {
+    toast("Please select a valid state and district.", "error");
+    return;
+  }
 
-    if (!regForm.serialNumber.trim()) {
-      toast("Serial number is required.", "error");
-      return;
-    }
-    if (!regForm.purchaseDate) {
-      toast("Purchase date is required.", "error");
-      return;
-    }
-    if (
-      regForm.installationStatus === "Completed" &&
-      !regForm.installationDate
-    ) {
-      toast(
-        "Installation date is required when installation is completed.",
-        "error",
-      );
-      return;
-    }
-    if (regForm.serialNumber.trim()) {
-      const exists = await productSerialNumberExists({
-        serialNumber: regForm.serialNumber,
+  if (!regForm.address.trim()) {
+    toast("Address is required.", "error");
+    return;
+  }
+
+  if (
+    !regForm.zone ||
+    (regForm.zone === "__other__" && !customZone.trim())
+  ) {
+    toast("Please select or enter a valid zone.", "error");
+    return;
+  }
+
+  if (!regForm.productName.trim()) {
+    toast("Product name is required.", "error");
+    return;
+  }
+
+  if (!regForm.brand.trim()) {
+    toast("Brand is required.", "error");
+    return;
+  }
+
+  if (!regForm.model.trim()) {
+    toast("Model is required.", "error");
+    return;
+  }
+
+  if (!regForm.serialNumber.trim()) {
+    toast("Serial number is required.", "error");
+    return;
+  }
+
+  if (!regForm.purchaseDate) {
+    toast("Purchase date is required.", "error");
+    return;
+  }
+
+  if (
+    regForm.installationStatus === "Completed" &&
+    !regForm.installationDate
+  ) {
+    toast(
+      "Installation date is required when installation is completed.",
+      "error",
+    );
+    return;
+  }
+
+  const exists = await productSerialNumberExists({
+    serialNumber: regForm.serialNumber.trim(),
+    productName: regForm.productName,
+    brand: regForm.brand,
+    model: regForm.model,
+    excludeProductId: editingProduct?.id,
+  });
+
+  setSerialExists(exists);
+
+  if (exists) {
+    toast("This serial number is already registered.", "error");
+    return;
+  }
+
+  setSaving(true);
+
+  try {
+    if (editingProduct) {
+      await updateProduct(editingProduct.id, {
         productName: regForm.productName,
         brand: regForm.brand,
         model: regForm.model,
-        excludeProductId: editingProduct?.id,
+        serialNumber: regForm.serialNumber,
+        warrantyPeriod: regForm.warrantyPeriod
+          ? parseInt(regForm.warrantyPeriod, 10)
+          : undefined,
+        purchaseDate: regForm.purchaseDate || undefined,
+        installationDate: regForm.installationDate || undefined,
+        installationStatus:
+          regForm.installationStatus === "Completed"
+            ? "completed"
+            : "pending",
+        categoryId: selectedCategoryId || null,
+        brandId: selectedBrandId || null,
+        modelId: selectedModelId || null,
       });
-      setSerialExists(exists);
-      if (exists) {
-        toast("This serial number is already registered.", "error");
-        return;
+
+      toast("Product updated successfully.", "success");
+    } else {
+      let customer =
+        formContextCustomer?.mobile === regForm.mobile
+          ? formContextCustomer
+          : null;
+
+      if (!customer) {
+        const matches = await findCustomersByMobile(regForm.mobile);
+
+        if (matches.length > 1) {
+          throw new Error(
+            "Multiple customers have this mobile number. Select the customer first.",
+          );
+        }
+
+        customer = matches[0] ?? null;
       }
-    }
-    setSaving(true);
-    try {
-      if (editingProduct) {
-        await updateProduct(editingProduct.id, {
-          productName: regForm.productName,
-          brand: regForm.brand,
-          model: regForm.model,
-          serialNumber: regForm.serialNumber,
-          warrantyPeriod: regForm.warrantyPeriod
-            ? parseInt(regForm.warrantyPeriod, 10)
-            : undefined,
-          purchaseDate: regForm.purchaseDate || undefined,
-          installationDate: regForm.installationDate || undefined,
-          installationStatus:
-            regForm.installationStatus === "Completed"
-              ? "completed"
-              : "pending",
 
-          categoryId: selectedCategoryId || null,
-          brandId: selectedBrandId || null,
-          modelId: selectedModelId || null,
+      let selectedZone = regForm.zone;
+
+      if (regForm.zone === "__other__") {
+        const newZone = await createZone(customZone.trim());
+
+        selectedZone = newZone.value;
+
+        setZones((current) => {
+          if (current.some((zone) => zone.value === newZone.value)) {
+            return current;
+          }
+
+          return [...current, newZone].sort((a, b) =>
+            a.label.localeCompare(b.label),
+          );
         });
-        toast("Product updated successfully.", "success");
-      } else {
-        let customer =
-  formContextCustomer?.mobile === regForm.mobile
-    ? formContextCustomer
-    : null;
+      }
 
-if (!customer) {
-  const matches = await findCustomersByMobile(regForm.mobile);
-
-  if (matches.length > 1) {
-    throw new Error(
-      "Multiple customers have this mobile number. Select the customer first.",
-    );
-  }
-
-  customer = matches[0] ?? null;
-}
-
-if (!customer) {
-  customer = await createCustomer({
-    customerName: regForm.customerName,
-    mobile: regForm.mobile,
-    email: regForm.email,
-    state: regForm.state,
-    district: regForm.district,
-    address: regForm.address,
-    zone: regForm.zone,
-    warehouseId: profile?.warehouse_id,
-  });
-} else if (
-  customer.state !== regForm.state ||
-  customer.district !== regForm.district
-) {
-  customer = await updateCustomer(customer.id, {
-    state: regForm.state,
-    district: regForm.district,
-  });
-}
-        const productName =
-          selectedCategoryId === "other"
-            ? customProductName.trim()
-            : regForm.productName;
-
-        const brand =
-          selectedBrandId === "other" ? customBrand.trim() : regForm.brand;
-
-        const model =
-          selectedModelId === "other" ? customModel.trim() : regForm.model;
-
-        const catalog = await ensureProductCatalog({
-          productName,
-          brand,
-          model,
-        });
-        await createProduct({
-          customerId: customer.id,
-          productName,
-          brand: brand || undefined,
-          model: model || undefined,
-          categoryId: catalog.categoryId,
-          brandId: catalog.brandId,
-          modelId: catalog.modelId,
-          serialNumber: regForm.serialNumber || undefined,
-          warrantyPeriod: regForm.warrantyPeriod
-            ? parseInt(regForm.warrantyPeriod, 10)
-            : undefined,
-          purchaseDate: regForm.purchaseDate || undefined,
-          installationDate: regForm.installationDate || undefined,
-          installationStatus:
-            regForm.installationStatus === "Completed"
-              ? "completed"
-              : "pending",
+      if (!customer) {
+        customer = await createCustomer({
+          customerName: regForm.customerName,
+          mobile: regForm.mobile,
+          email: regForm.email,
+          state: regForm.state,
+          district: regForm.district,
+          address: regForm.address,
+          zone: selectedZone,
           warehouseId: profile?.warehouse_id,
-          // Logged-in admin ID
-          createdBy: profile?.id,
         });
-        setProductAddedOpen(true);
+      } else if (
+        customer.state !== regForm.state ||
+        customer.district !== regForm.district ||
+        customer.zone !== selectedZone
+      ) {
+        customer = await updateCustomer(customer.id, {
+          state: regForm.state,
+          district: regForm.district,
+          zone: selectedZone,
+        });
       }
-      setFormOpen(false);
-      setSerialExists(false);
-      await refresh();
-      if (found) {
-        const products = await listProductsForCustomer(found.id);
-        setFoundProducts(products);
-      }
-    } catch (err) {
-      toast((err as Error).message, "error");
-    } finally {
-      setSaving(false);
+
+      const productName =
+        selectedCategoryId === "other"
+          ? customProductName.trim()
+          : regForm.productName;
+
+      const brand =
+        selectedBrandId === "other"
+          ? customBrand.trim()
+          : regForm.brand;
+
+      const model =
+        selectedModelId === "other"
+          ? customModel.trim()
+          : regForm.model;
+
+      const catalog = await ensureProductCatalog({
+        productName,
+        brand,
+        model,
+      });
+
+      await createProduct({
+        customerId: customer.id,
+        productName,
+        brand: brand || undefined,
+        model: model || undefined,
+        categoryId: catalog.categoryId,
+        brandId: catalog.brandId,
+        modelId: catalog.modelId,
+        serialNumber: regForm.serialNumber || undefined,
+        warrantyPeriod: regForm.warrantyPeriod
+          ? parseInt(regForm.warrantyPeriod, 10)
+          : undefined,
+        purchaseDate: regForm.purchaseDate || undefined,
+        installationDate: regForm.installationDate || undefined,
+        installationStatus:
+          regForm.installationStatus === "Completed"
+            ? "completed"
+            : "pending",
+        warehouseId: profile?.warehouse_id,
+        createdBy: profile?.id,
+      });
+
+      setProductAddedOpen(true);
     }
-  };
+
+    setFormOpen(false);
+    setSerialExists(false);
+    await refresh();
+
+    if (found) {
+      const products = await listProductsForCustomer(found.id);
+      setFoundProducts(products);
+    }
+  } catch (err) {
+    toast((err as Error).message, "error");
+  } finally {
+    setSaving(false);
+  }
+};
   const getLatestWarrantyForProduct = async (productId: string) => {
     const { data, error } = await supabase
       .from("warranties")
@@ -1232,19 +1318,20 @@ if (!customer) {
                   ))}
                 </Select>
               </Field>
-              <Field label="Zone">
+                                        <Field label="Zone">
                 <Select
                   value={zoneFilter}
                   onChange={(e) => setZoneFilter(e.target.value)}
                 >
                   <option value="">All zones</option>
-                  <option value="zone1">Zone 1</option>
-                  <option value="zone2">Zone 2</option>
-                  <option value="zone3">Zone 3</option>
-                  <option value="zone4">Zone 4</option>
-                  <option value="zone5">Zone 5</option>
+                  {zones.map((zone) => (
+                    <option key={zone.value} value={zone.value}>
+                      {zone.label}
+                    </option>
+                  ))}
                 </Select>
               </Field>
+
               <Field label="Product name">
                 <Input
                   value={productNameFilter}
@@ -1492,23 +1579,48 @@ if (!customer) {
                   disabled={!!editingProduct}
                 />
               </Field>
-              <Field label="Zone" required>
+                            <Field label="Zone" required>
                 <Select
                   value={regForm.zone}
-                  onChange={(e) =>
-                    setRegForm({ ...regForm, zone: e.target.value })
-                  }
-                  disabled={!!editingProduct}
+                  onChange={(e) => {
+                    const value = e.target.value;
+
+                    setRegForm((prev) => ({
+                      ...prev,
+                      zone: value,
+                    }));
+
+                    if (value !== "__other__") {
+                      setCustomZone("");
+                    }
+                  }}
+                  disabled={!!editingProduct || loadingZones}
                 >
-                  <option value="">Select zone</option>
-                  <option value="zone1">Zone 1</option>
-                  <option value="zone2">Zone 2</option>
-                  <option value="zone3">Zone 3</option>
-                  <option value="zone4">Zone 4</option>
-                  <option value="zone5">Zone 5</option>
+                  <option value="">
+                    {loadingZones ? "Loading zones..." : "Select zone"}
+                  </option>
+
+                  {zones.map((zone) => (
+                    <option key={zone.value} value={zone.value}>
+                      {zone.label}
+                    </option>
+                  ))}
+
+                  <option value="__other__">Others</option>
                 </Select>
               </Field>
-            </div>
+
+              {regForm.zone === "__other__" && (
+                <Field label="Enter new zone name" required>
+                  <Input
+                    value={customZone}
+                    onChange={(e) => setCustomZone(e.target.value)}
+                    placeholder="Enter new zone name"
+                    disabled={!!editingProduct}
+                  />
+                </Field>
+              )}
+              </div>
             {editingProduct && (
               <p className="mt-2 text-xs text-slate-400">
                 Customer details can't be changed when editing a product.

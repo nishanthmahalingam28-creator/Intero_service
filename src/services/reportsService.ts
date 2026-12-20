@@ -666,7 +666,18 @@ export async function runEngineerPerformance(
     else if (t.status === "cancelled") counts[e].cancelled += 1;
   }
 
-  return (engineers ?? []).map((e) => {
+  const matchingEngineerIds = new Set(
+  (tickets ?? [])
+    .map((ticket) => ticket.engineer_id)
+    .filter((id): id is string => Boolean(id)),
+);
+
+return (engineers ?? [])
+  .filter(
+    (engineer) =>
+      (!state && !district) || matchingEngineerIds.has(engineer.id),
+  )
+  .map((e) => {
     const p = e as unknown as {
       id: string;
       name: string;

@@ -554,8 +554,8 @@ export default function ReportsPage() {
             selectedEngineerIds.length > 0 ? selectedEngineerIds : undefined,
           dateFrom: dateFrom || undefined,
           dateTo: dateTo || undefined,
-          state: isSuperAdmin ? stateFilter || undefined : undefined,
-          district: isSuperAdmin ? districtFilter || undefined : undefined,
+          state: stateFilter || undefined,
+district: districtFilter || undefined,
           zone: zoneFilter || undefined,
         };
 
