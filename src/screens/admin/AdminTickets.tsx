@@ -33,6 +33,7 @@ import {
   listProductsForCustomer,
 } from "@/services/customerService";
 import { listEngineersWithStats } from "@/services/engineerService";
+import { listZones, type ZoneOption } from "@/services/zoneService";
 import { formatDateTime, formatDate } from "@/utils/format";
 import { exportTicketsToExcel } from "@/utils/exportTickets";
 import type {
@@ -116,6 +117,7 @@ export default function AdminTickets() {
   const [stateFilter, setStateFilter] = useState("");
   const [districtFilter, setDistrictFilter] = useState("");
   const [zoneFilter, setZoneFilter] = useState("");
+  const [zones, setZones] = useState<ZoneOption[]>([]);
   const [engineerFilter, setEngineerFilter] = useState(
     params.get("engineer") || "",
   );
@@ -196,6 +198,29 @@ export default function AdminTickets() {
       }
     })();
   }, [profile?.warehouse_id, refreshKey]);
+    useEffect(() => {
+    let cancelled = false;
+
+    const loadZones = async () => {
+      try {
+        const data = await listZones();
+
+        if (!cancelled) {
+          setZones(data);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          toast((error as Error).message, "error");
+        }
+      }
+    };
+
+    void loadZones();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
 
   useEffect(() => {
     refresh();
@@ -754,16 +779,18 @@ export default function AdminTickets() {
                 </option>
               ))}
             </Select>
+                        {/* Zone */}
             <Select
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
             >
               <option value="">All zones</option>
-              <option value="zone1">Zone 1</option>
-              <option value="zone2">Zone 2</option>
-              <option value="zone3">Zone 3</option>
-              <option value="zone4">Zone 4</option>
-              <option value="zone5">Zone 5</option>
+
+              {zones.map((zone) => (
+                <option key={zone.value} value={zone.value}>
+                  {zone.label}
+                </option>
+              ))}
             </Select>
             {/* Engineer */}
             <Select
@@ -833,17 +860,44 @@ export default function AdminTickets() {
               <option value="not_paid">Partial/Not Paid</option>
             </select>
 
-            {/* From Date */}
+                        {/* From Date — third row, column 1 */}
             <Input
               type="date"
               value={createdDateFilter}
               onChange={(e) => setCreatedDateFilter(e.target.value)}
               aria-label="Ticket created date"
             />
-          </div>
-          {/* Export Tickets */}
-          <div className="flex justify-start">
+
+            {/* Clear filters — under All waiting reasons */}
+            <div className="flex items-center">
+              {(statusFilter ||
+                stateFilter ||
+                districtFilter ||
+                zoneFilter ||
+                engineerFilter ||
+                waitingReasonFilter ||
+                waitingStatusFilter ||
+                createdDateFilter ||
+                paymentFilter ||
+                search ||
+                dashboardFilter) && (
+                <Button
+                  variant="outline"
+                  size="md"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+
+            {/* Empty third column to keep Export under Payment Status */}
+            <div />
+
+            {/* Export — under All payment statuses */}
             <Button
+              fullWidth
+              size="md"
               variant="outline"
               leftIcon={<Download className="h-4 w-4" />}
               onClick={handleExport}
@@ -851,7 +905,9 @@ export default function AdminTickets() {
             >
               Export ({filtered.length})
             </Button>
+
           </div>
+
 
           {/* Filter information / reset */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -892,21 +948,7 @@ export default function AdminTickets() {
               )}
             </div>
 
-            {(statusFilter ||
-              stateFilter ||
-              districtFilter ||
-              zoneFilter ||
-              engineerFilter ||
-              waitingReasonFilter ||
-              waitingStatusFilter ||
-              createdDateFilter ||
-              paymentFilter ||
-              search ||
-              dashboardFilter) && (
-              <Button variant="outline" size="sm" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            )}
+
           </div>
         </div>
       </Card>

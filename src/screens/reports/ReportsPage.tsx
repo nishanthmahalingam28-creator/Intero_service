@@ -34,6 +34,7 @@ import {
 import { listWarehouses } from "@/services/warehouseService";
 import { listEngineers } from "@/services/engineerService";
 import { listCustomers } from "@/services/customerService";
+import { listZones, type ZoneOption } from "@/services/zoneService";
 import { supabase } from "@/lib/supabase";
 import type {
   Priority,
@@ -55,13 +56,7 @@ const STATUS_OPTIONS: TicketStatus[] = [
   "closed",
   "cancelled",
 ];
-const ZONE_OPTIONS = [
-  { value: "zone1", label: "Zone 1" },
-  { value: "zone2", label: "Zone 2" },
-  { value: "zone3", label: "Zone 3" },
-  { value: "zone4", label: "Zone 4" },
-  { value: "zone5", label: "Zone 5" },
-];
+
 type MultiSelectOption = {
   id: string;
   label: string;
@@ -225,7 +220,31 @@ export default function ReportsPage() {
   const [stateFilter, setStateFilter] = useState("");
   const [districtFilter, setDistrictFilter] = useState("");
   const [zoneFilter, setZoneFilter] = useState("");
+  const [zones, setZones] = useState<ZoneOption[]>([]);
+  // Load shared zones for all report types and roles
+  useEffect(() => {
+    let cancelled = false;
 
+    const loadZones = async () => {
+      try {
+        const data = await listZones();
+
+        if (!cancelled) {
+          setZones(data);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          toast((error as Error).message, "error");
+        }
+      }
+    };
+
+    void loadZones();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
   const stateOptions = useMemo(() => {
     return Array.from(
       new Set(
@@ -816,12 +835,15 @@ district: districtFilter || undefined,
             <Field label="Zone">
               <Select
                 value={zoneFilter}
-                onChange={(e) => setZoneFilter(e.target.value)}
+                onChange={(e) => {
+                  setZoneFilter(e.target.value);
+                  resetResults();
+                }}
               >
                 <option value="">All zones</option>
-                {ZONE_OPTIONS.map((z) => (
-                  <option key={z.value} value={z.value}>
-                    {z.label}
+                {zones.map((zone) => (
+                  <option key={zone.value} value={zone.value}>
+                    {zone.label}
                   </option>
                 ))}
               </Select>

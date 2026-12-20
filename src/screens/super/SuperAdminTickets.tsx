@@ -21,6 +21,7 @@ import {
   type WaitingStatus,
 } from "@/services/ticketService";
 import { listWarehouses } from "@/services/warehouseService";
+import { listZones, type ZoneOption } from "@/services/zoneService";
 import { formatDateTime, formatDate } from "@/utils/format";
 import { exportTicketsToExcel } from "@/utils/exportTickets";
 import type { TicketStatus, TicketWithRelations, Warehouse } from "@/types";
@@ -89,6 +90,7 @@ export default function SuperAdminTickets() {
   const [zoneFilter, setZoneFilter] = useState("");
   const [engineerFilter] = useState(params.get("engineer") || "");
   const [whFilter, setWhFilter] = useState("");
+  const [zones, setZones] = useState<ZoneOption[]>([]);
 
   const [waitingReasonFilter, setWaitingReasonFilter] = useState("");
   const [waitingStatusFilter, setWaitingStatusFilter] = useState(
@@ -102,7 +104,7 @@ export default function SuperAdminTickets() {
   
 
   const [waitingUpdating, setWaitingUpdating] = useState(false);
-  useEffect(() => {
+    useEffect(() => {
     (async () => {
       try {
         setWarehouses(await listWarehouses());
@@ -111,6 +113,30 @@ export default function SuperAdminTickets() {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadZones = async () => {
+      try {
+        const data = await listZones();
+
+        if (!cancelled) {
+          setZones(data);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          toast((error as Error).message, "error");
+        }
+      }
+    };
+
+    void loadZones();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
 
   useEffect(() => {
     (async () => {
@@ -218,14 +244,7 @@ export default function SuperAdminTickets() {
             return false;
           }
         }
-        // -----------------------------
-        // Zone filter
-        // -----------------------------
-        if (zoneFilter) {
-          if (t.zone !== zoneFilter) {
-            return false;
-          }
-        }
+
         // -----------------------------
         // Search
         // -----------------------------
@@ -505,18 +524,19 @@ export default function SuperAdminTickets() {
                 </option>
               ))}
             </Select>
-            {/* Zone */}
+                        {/* Zone */}
             <Select
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
               className="w-44"
             >
               <option value="">All zones</option>
-              <option value="zone1">Zone 1</option>
-              <option value="zone2">Zone 2</option>
-              <option value="zone3">Zone 3</option>
-              <option value="zone4">Zone 4</option>
-              <option value="zone5">Zone 5</option>
+
+              {zones.map((zone) => (
+                <option key={zone.value} value={zone.value}>
+                  {zone.label}
+                </option>
+              ))}
             </Select>
             {/* Waiting Status */}
             <Select
@@ -612,10 +632,9 @@ export default function SuperAdminTickets() {
                 Clear filters
               </button>
             )}
-          </div>
-          {/* Export Tickets */}
-          <div className="flex justify-start">
+                        {/* Export — under All payment statuses */}
             <Button
+              className="w-full xl:col-start-4"
               variant="outline"
               leftIcon={<Download className="h-4 w-4" />}
               onClick={handleExport}
@@ -624,6 +643,7 @@ export default function SuperAdminTickets() {
               Export ({filtered.length})
             </Button>
           </div>
+
 
           {/* Active filter summary */}
           {(stateFilter ||
